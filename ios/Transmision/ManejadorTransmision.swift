@@ -8,6 +8,9 @@ import EspejoKit
 final class ManejadorTransmision: RPBroadcastSampleHandler {
     private var emisor: Emisor?
     private let codificador = CodificadorVideo()
+    private let audioApp = ProcesadorAudio()
+    private let audioMic = ProcesadorAudio()
+    private var enviarAudio = true
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         // 1) Pedir la configuración a la app (si está abierta). 2) Si no, usar la copia guardada.
@@ -38,11 +41,24 @@ final class ManejadorTransmision: RPBroadcastSampleHandler {
         codificador.alSalir = { [weak emisor] datos, esClave, orientacion, pts in
             emisor?.enviarCuadro(datos, esClave: esClave, orientacion: orientacion, pts: pts)
         }
+        enviarAudio = config.ajustes.audio
+        audioApp.alSalir = { [weak emisor] pts, pcm in emisor?.enviarAudio(pcm, fuente: .app, pts: pts) }
+        audioMic.alSalir = { [weak emisor] pts, pcm in emisor?.enviarAudio(pcm, fuente: .microfono, pts: pts) }
         emisor.iniciar()
         self.emisor = emisor
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
+        switch sampleBufferType {
+        case .audioApp:
+            if enviarAudio { audioApp.procesar(sampleBuffer) }
+            return
+        case .audioMic:
+            if enviarAudio { audioMic.procesar(sampleBuffer) }
+            return
+        default:
+            break
+        }
         guard sampleBufferType == .video,
               let imagen = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         var orientacion: UInt8 = 1

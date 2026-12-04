@@ -7,7 +7,8 @@ Lee la clave de %APPDATA%\\Espejo\\config.json (la misma que pone el QR).
 import argparse, base64, json, os, random, socket, struct, threading, time
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-T_HOLA, T_BIENVENIDA, T_VIDEO, T_PEDIR_CLAVE, T_PING, T_PONG, T_ADIOS, T_REPORTE = 1, 2, 3, 5, 6, 7, 8, 9
+T_HOLA, T_BIENVENIDA, T_VIDEO, T_AUDIO, T_PEDIR_CLAVE, T_PING, T_PONG, T_ADIOS, T_REPORTE = 1, 2, 3, 4, 5, 6, 7, 8, 9
+AUDIO_SILENCIO = bytes(960)  # 5 ms de silencio, 48 kHz estéreo s16le
 MAX_FRAG = 1150
 
 
@@ -133,6 +134,9 @@ def main():
                     continue
                 s.sendto(canal.sellar(T_VIDEO, cuerpo), destino)
                 enviados += 1
+            # Audio en silencio (para no hacer ruido al probar): 5 ms por paquete.
+            for _ in range(max(1, round(1000 / a.fps / 5))):
+                s.sendto(canal.sellar(T_AUDIO, struct.pack(">BBIQ", 0, 2, 48000, micros()) + AUDIO_SILENCIO), destino)
             siguiente += intervalo
             espera = siguiente - time.perf_counter()
             if espera > 0:

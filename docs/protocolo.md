@@ -48,6 +48,7 @@ espejo://v1?h=192.168.1.20,10.0.0.5&p=47800&k=<clave base64url, 32 bytes>&n=<nom
 | 1 | `hola`        | iPhone→PC | nombre (u8 longitud + UTF-8), codec u8 (1 = H.264) |
 | 2 | `bienvenida`  | PC→iPhone | nombre del PC (u8 longitud + UTF-8) |
 | 3 | `video`       | iPhone→PC | idCuadro u32, índice u16, total u16, banderas u8 (bit0 = cuadro clave), orientación u8, pts u64 (µs, reloj del iPhone), datos |
+| 4 | `audio`       | iPhone→PC | fuente u8 (0 = apps, 1 = micrófono), canales u8 (2), frecuencia u32 (48000), pts u64 (µs), PCM s16le intercalado (240 cuadros = 5 ms) |
 | 5 | `pedirClave`  | PC→iPhone | vacío — pide un cuadro clave (IDR) |
 | 6 | `ping`        | PC→iPhone | tPC u64 (µs, reloj del PC) |
 | 7 | `pong`        | iPhone→PC | tPC u64 (eco), tTeléfono u64 (µs) |
@@ -62,6 +63,14 @@ espejo://v1?h=192.168.1.20,10.0.0.5&p=47800&k=<clave base64url, 32 bytes>&n=<nom
   (1 = normal, 3 = 180°, 6 = el receptor gira 270°, 8 = el receptor gira 90°; comprobado con iPhone real).
 - Si el PC pierde un fragmento, descarta ese cuadro y todos los siguientes hasta recibir un cuadro clave,
   que pide con `pedirClave` (como mucho cada 300 ms).
+
+### Audio
+
+- ReplayKit entrega el audio en formatos variables (las apps suelen venir en 16 bits big-endian a 44,1 kHz).
+  El iPhone lo convierte a PCM s16le, 48 kHz, estéreo y lo envía en paquetes de 5 ms (~1,5 Mbps por fuente).
+- El audio no se salta por congestión (solo el vídeo).
+- El PC tiene un búfer por fuente: empieza a sonar con 40 ms acumulados, vuelve a acumular si se vacía
+  y descarta lo más viejo si pasa de 120 ms. Mezcla las fuentes y las reproduce por WASAPI.
 
 ### Conexión
 

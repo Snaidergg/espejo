@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.2.0"
-    CURRENT_PROJECT_VERSION: "4"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "5"
 
 packages:
   EspejoKit:
@@ -34,6 +34,7 @@ targets:
           - UIInterfaceOrientationPortrait
         NSCameraUsageDescription: La cámara se usa para escanear el código QR que muestra el receptor en tu PC.
         NSLocalNetworkUsageDescription: Espejo envía la pantalla del iPhone a tu PC por la red local.
+        NSMicrophoneUsageDescription: El micrófono solo se envía al PC si lo activas al iniciar la transmisión.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.espejo.app

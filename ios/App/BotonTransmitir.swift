@@ -9,7 +9,8 @@ struct SelectorTransmision: UIViewRepresentable {
     func makeUIView(context: Context) -> RPSystemBroadcastPickerView {
         let v = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
         v.preferredExtension = Self.idExtension()
-        v.showsMicrophoneButton = false
+        // El botón del micrófono aparece en la hoja "Iniciar transmisión" (apagado por defecto).
+        v.showsMicrophoneButton = true
         controlador.selector = v
         return v
     }

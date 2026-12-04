@@ -143,6 +143,15 @@ struct VistaPrincipal: View {
                     set: { var n = a; n.bitrateMbps = Int($0); modelo.cambiarAjustes(n) }), in: 4...40, step: 2)
                 Text("\(a.bitrateMbps) Mbps").monospacedDigit().frame(width: 72, alignment: .trailing)
             }
+            Toggle(isOn: Binding(
+                get: { a.audio },
+                set: { var n = a; n.audio = $0; modelo.cambiarAjustes(n) })) {
+                VStack(alignment: .leading) {
+                    Text("Enviar audio")
+                    Text("Sonido de los juegos. El micrófono se activa con su botón al iniciar la transmisión.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Text("El bitrate se ajusta solo según la Wi-Fi, sin pasar de este máximo. Los cambios se aplican en la siguiente transmisión.")
                 .font(.caption).foregroundStyle(.secondary)
         }

@@ -31,6 +31,7 @@ iPhone (ReplayKit → H.264 por hardware → AES-GCM) ──Wi-Fi (UDP) o cable 
 3. Pulsa **Transmitir pantalla** → *Iniciar transmisión*.
    Con el iPhone conectado al PC por cable, la imagen pasa por USB automáticamente (la barra del receptor dice "USB").
 4. En OBS: fuente **Captura de ventana** → `[Espejo.exe]: Espejo — …`.
+5. Audio: fuente **Captura de audio de aplicación** → `[Espejo.exe]`. El micrófono del iPhone se activa con su botón en la hoja *Iniciar transmisión*.
 
 Teclas del receptor: `F11`/doble clic pantalla completa · `H` ocultar estado · `R` girar · `G` fondo verde · `N` nueva clave.
 
@@ -39,5 +40,6 @@ Teclas del receptor: `F11`/doble clic pantalla completa · `H` ocultar estado ·
 - [x] v0.1 — vídeo H.264, emparejamiento por QR, cifrado, medición de latencia.
 - [x] v0.1.1–0.1.2 — control de tasa según la Wi-Fi, giro correcto, Wi-Fi despierta con pantalla quieta.
 - [x] v0.2 — modo cable USB (usbmuxd), con vuelta automática a Wi-Fi.
-- [ ] v0.3 — audio (app + micrófono), descubrimiento por Bonjour + PIN.
+- [x] v0.3 — audio de las apps y micrófono (PCM 48 kHz, búfer contra saltos de red).
+- [ ] Descubrimiento por Bonjour + PIN.
 - [ ] v0.4 — HEVC, decodificación por GPU (D3D11VA), ajustes en vivo desde la app.

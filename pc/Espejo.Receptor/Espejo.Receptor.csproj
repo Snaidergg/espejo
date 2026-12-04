@@ -9,7 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Espejo</AssemblyName>
     <RootNamespace>Espejo.Receptor</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <StartupObject>Espejo.Receptor.Programa</StartupObject>
@@ -20,6 +20,7 @@
   <ItemGroup>
     <PackageReference Include="FFmpeg.AutoGen" Version="8.1.0" />
     <PackageReference Include="QRCoder" Version="1.9.0" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
   </ItemGroup>
 
   <!-- DLLs de FFmpeg (LGPL). Se descargan con tools/descargar-ffmpeg.ps1 -->

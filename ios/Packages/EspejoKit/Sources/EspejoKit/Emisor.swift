@@ -127,6 +127,23 @@ public final class Emisor {
         }
     }
 
+    public enum FuenteAudio: UInt8 { case app = 0, microfono = 1 }
+
+    /// Envía 5 ms de audio (PCM s16le, 48 kHz, estéreo). El audio no se salta por congestión:
+    /// pesa poco (~1,5 Mbps) y un corte se nota más que un cuadro de vídeo perdido.
+    public func enviarAudio(_ pcm: Data, fuente: FuenteAudio, pts: UInt64) {
+        cola.async { [self] in
+            guard let c = elegida else { return }
+            var e = EscritorBytes()
+            e.u8(fuente.rawValue)
+            e.u8(UInt8(ProcesadorAudio.canales))
+            e.u32(UInt32(ProcesadorAudio.frecuencia))
+            e.u64(pts)
+            e.bytes(pcm)
+            if let p = try? canal.sellar(.audio, e.datos) { enviar(p, por: c, completion: .idempotent) }
+        }
+    }
+
     // MARK: - Interno (todo en `cola`)
 
     private var porUSB: Bool { elegida != nil && elegida === usb }

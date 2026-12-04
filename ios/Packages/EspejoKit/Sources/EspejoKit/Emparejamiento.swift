@@ -40,9 +40,23 @@ public struct AjustesVideo: Codable, Equatable {
     public var ladoMaximo: Int = 1920
     public var bitrateMbps: Int = 16
     public var fps: Int = 60
+    /// Enviar el sonido de las apps (y el micrófono si se activa al iniciar la transmisión).
+    public var audio: Bool = true
 
-    public init(ladoMaximo: Int = 1920, bitrateMbps: Int = 16, fps: Int = 60) {
-        self.ladoMaximo = ladoMaximo; self.bitrateMbps = bitrateMbps; self.fps = fps
+    public init(ladoMaximo: Int = 1920, bitrateMbps: Int = 16, fps: Int = 60, audio: Bool = true) {
+        self.ladoMaximo = ladoMaximo; self.bitrateMbps = bitrateMbps; self.fps = fps; self.audio = audio
+    }
+
+    // Lectura tolerante: los ajustes guardados por versiones anteriores no tienen "audio"
+    // y no deben hacer perder el emparejamiento.
+    private enum CodingKeys: String, CodingKey { case ladoMaximo, bitrateMbps, fps, audio }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ladoMaximo = try c.decodeIfPresent(Int.self, forKey: .ladoMaximo) ?? 1920
+        bitrateMbps = try c.decodeIfPresent(Int.self, forKey: .bitrateMbps) ?? 16
+        fps = try c.decodeIfPresent(Int.self, forKey: .fps) ?? 60
+        audio = try c.decodeIfPresent(Bool.self, forKey: .audio) ?? true
     }
 }
 

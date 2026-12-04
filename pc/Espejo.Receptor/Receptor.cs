@@ -110,6 +110,14 @@ public sealed class Receptor : IDisposable
     public double Mbps { get; private set; }
     public double CuadrosPorSegundo { get; private set; }
     public int CuadrosPerdidos => _ensamblador.Perdidos;
+
+    // Audio: la salida se abre con el primer paquete (si el iPhone no envía audio, no se toca el dispositivo).
+    private SalidaAudio? _audio;
+    private ulong _ultimoAudio;
+    public bool AudioActivo => _ultimoAudio != 0 && Reloj.AhoraMicros - _ultimoAudio < 1_000_000;
+    public double AudioMs => _audio?.MsEnBuffer ?? 0;
+    public int AudioCortes => _audio?.Cortes ?? 0;
+    public string? AudioError => _audio?.Error;
     /// "Wi-Fi" o "USB".
     public string Transporte { get; private set; } = "";
 
@@ -226,6 +234,20 @@ public sealed class Receptor : IDisposable
                 var cuadro = _ensamblador.Agregar(f, Reloj.AhoraMicros, out bool pedirClave);
                 if (pedirClave) PedirClave();
                 if (cuadro is { } c) Decodificar(c);
+                break;
+            }
+            case TipoMensaje.Audio:
+            {
+                _bytesVideo += tam;
+                var l = new LectorBytes(m.Cuerpo);
+                if (l.Restantes < 14) break;
+                byte fuente = l.U8(), canales = l.U8();
+                uint frecuencia = l.U32();
+                l.U64(); // pts (para sincronía futura)
+                if (canales != BufferJitter.Canales || frecuencia != BufferJitter.Frecuencia) break;
+                _audio ??= new SalidaAudio();
+                _audio.Recibir(fuente, l.Resto());
+                _ultimoAudio = Reloj.AhoraMicros;
                 break;
             }
             case TipoMensaje.Pong:
@@ -348,7 +370,7 @@ public sealed class Receptor : IDisposable
         _temporizador.Dispose();
         _udp.Dispose();
         _hilo.Join(500);
-        lock (_cerrojo) _decodificador.Dispose();
+        lock (_cerrojo) { _decodificador.Dispose(); _audio?.Dispose(); }
         _canal.Dispose();
     }
 }

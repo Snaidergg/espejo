@@ -185,7 +185,8 @@ public sealed class VentanaPrincipal : Window
                 string res = _bitmap != null ? $"{_bitmap.PixelWidth}×{_bitmap.PixelHeight}" : "—";
                 string lat = double.IsNaN(_latenciaMs) ? "—" : $"{_latenciaMs:0} ms";
                 _estado.Text = $"{r.NombreDispositivo} ({r.Transporte})  {res}  {r.CuadrosPorSegundo:0} fps  {r.Mbps:0.0} Mbps  " +
-                               $"latencia ≈ {lat}  red {r.RttMs:0} ms  perdidos {r.CuadrosPerdidos}";
+                               $"latencia ≈ {lat}  red {r.RttMs:0} ms  perdidos {r.CuadrosPerdidos}  " +
+                               (r.AudioError != null ? "audio: error de salida" : r.AudioActivo ? $"audio {r.AudioMs:0} ms" : "sin audio");
             }
             else
             {
