@@ -62,9 +62,9 @@ espejo://v1?h=192.168.1.20,10.0.0.5&p=47800&k=<clave base64url, 32 bytes>&n=<nom
 
 1. El iPhone envía `hola` a todas las IPs del QR cada 500 ms.
 2. El PC responde `bienvenida` y `pedirClave`. El iPhone se queda con esa IP.
-3. El PC envía `ping` cada 500 ms; el iPhone contesta `pong`. Con eso el PC calcula el RTT y la
+3. El PC envía `ping` cada 200 ms; el iPhone contesta `pong`. Con eso el PC calcula el RTT y la
    diferencia de relojes para estimar la latencia de extremo a extremo.
-4. Tras cada `pong` el PC envía `reporte`. El iPhone baja el bitrate (×0,7) si el RTT supera el mínimo en más de 40 ms
+4. Cada 500 ms el PC envía `reporte` con el menor RTT de ese intervalo. El iPhone baja el bitrate (×0,7) si el RTT supera el mínimo en más de 40 ms
    o hay pérdidas nuevas, deja de codificar si lo supera en más de 120 ms, y lo sube (×1,08) si la red va bien.
    Como mucho fuerza un cuadro clave por segundo.
 5. Si el iPhone no recibe nada en 3 s, vuelve al paso 1. Si el PC no recibe nada en 3 s, vuelve a mostrar el QR.

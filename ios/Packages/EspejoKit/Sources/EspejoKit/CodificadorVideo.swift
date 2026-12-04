@@ -31,6 +31,7 @@ public final class CodificadorVideo {
     private var bitrate = 0
     private var ultimaClaveForzada: UInt64 = 0
     private var claveProgramada = false
+    private var refresco: DispatchSourceTimer?
 
     public init() {}
 
@@ -86,6 +87,29 @@ public final class CodificadorVideo {
         }
     }
 
+    /// Con la pantalla quieta ReplayKit no manda cuadros. Sin tráfico, la Wi-Fi del iPhone entra en
+    /// ahorro de energía y los paquetes se retrasan segundos (se vio "red 9107 ms" en el inicio).
+    /// Por eso se recodifica el último cuadro 10 veces por segundo: al ser idéntico pesa muy poco,
+    /// mantiene la radio despierta y además el encoder lo aprovecha para afinar la nitidez.
+    private func iniciarRefresco() {
+        guard refresco == nil else { return }
+        let t = DispatchSource.makeTimerSource(queue: cola)
+        t.schedule(deadline: .now() + .milliseconds(100), repeating: .milliseconds(100))
+        t.setEventHandler { [weak self] in
+            guard let self, let b = self.ultimoBuffer else { return }
+            let ahora = ahoraMicros()
+            self.cerrojo.lock()
+            let quieto = ahora &- self.ultimoEnvio > 100_000 && self.pendientes == 0
+            if quieto { self.ultimoEnvio = ahora }
+            self.cerrojo.unlock()
+            guard quieto else { return }
+            if let puede = self.puedeCodificar, !puede() { return }
+            self.codificarInterno(b, orientacion: self.ultimaOrientacion, pts: ahora)
+        }
+        t.resume()
+        refresco = t
+    }
+
     /// Cambia el bitrate en vivo (lo decide el control de tasa).
     public func cambiarBitrate(_ bps: Int) {
         cola.async { [self] in
@@ -98,6 +122,8 @@ public final class CodificadorVideo {
 
     public func detener() {
         cola.sync {
+            refresco?.cancel()
+            refresco = nil
             if let s = sesion {
                 VTCompressionSessionCompleteFrames(s, untilPresentationTimeStamp: .invalid)
                 VTCompressionSessionInvalidate(s)
@@ -184,6 +210,7 @@ public final class CodificadorVideo {
         sesion = s
         forzarClave = true
         alConfigurar?(ancho, alto, bitrate)
+        iniciarRefresco()
         return true
     }
 

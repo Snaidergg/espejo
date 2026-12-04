@@ -29,8 +29,10 @@ public sealed class Receptor : IDisposable
     private ulong _ultimaRecepcion;
     private ulong _ultimoPedidoClave;
     private ulong _ultimoPing;
+    private ulong _ultimoReporte;
+    private ulong _rttVentana = ulong.MaxValue;
 
-    // Sincronización de relojes (muestra con el menor RTT de las últimas 60 = 30 s).
+    // Sincronización de relojes (muestra con el menor RTT de los últimos 30 s).
     private readonly Queue<(ulong rtt, long desfase)> _muestras = new();
 
     // Estadísticas
@@ -130,15 +132,21 @@ public sealed class Receptor : IDisposable
                 ulong rtt = ahora - tPC;
                 long desfase = (long)tTel - (long)(tPC + rtt / 2);
                 _muestras.Enqueue((rtt, desfase));
-                while (_muestras.Count > 60) _muestras.Dequeue();
+                while (_muestras.Count > 150) _muestras.Dequeue(); // 30 s con ping cada 200 ms
                 var mejor = _muestras.MinBy(x => x.rtt);
                 RttMs = rtt / 1000.0;
                 Desfase = mejor.desfase;
                 HayDesfase = true;
-                // Reporte para el control de tasa del iPhone: si el RTT sube sobre el mínimo,
-                // es que la cola de subida de la Wi-Fi está creciendo.
+                // Reporte para el control de tasa del iPhone cada 500 ms: si el RTT sube sobre el
+                // mínimo, la cola de subida de la Wi-Fi está creciendo. Se reporta el menor RTT
+                // de la ventana para que un pico suelto no baje el bitrate.
+                _rttVentana = Math.Min(_rttVentana, rtt);
+                if (ahora - _ultimoReporte < 500_000) break;
+                _ultimoReporte = ahora;
+                ulong rttReportado = _rttVentana;
+                _rttVentana = ulong.MaxValue;
                 Enviar(TipoMensaje.Reporte, new EscritorBytes()
-                    .U32((uint)Math.Min(rtt, uint.MaxValue))
+                    .U32((uint)Math.Min(rttReportado, uint.MaxValue))
                     .U32((uint)Math.Min(mejor.rtt, uint.MaxValue))
                     .U32((uint)_ensamblador.Perdidos)
                     .Bytes());
@@ -202,7 +210,7 @@ public sealed class Receptor : IDisposable
             if (Estado == EstadoConexion.Conectado)
             {
                 if (ahora - _ultimaRecepcion > 3_000_000) { Desconectar(); return; }
-                if (ahora - _ultimoPing >= 500_000)
+                if (ahora - _ultimoPing >= 200_000)
                 {
                     _ultimoPing = ahora;
                     Enviar(TipoMensaje.Ping, new EscritorBytes().U64(ahora).Bytes());
