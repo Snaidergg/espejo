@@ -1,0 +1,53 @@
+import ReplayKit
+import CoreMedia
+import UIKit
+import EspejoKit
+
+/// Extensión de transmisión: iOS le entrega cada cuadro de la pantalla completa.
+/// Memoria disponible: ~50 MB, así que aquí solo se escala, codifica y envía.
+final class ManejadorTransmision: RPBroadcastSampleHandler {
+    private var emisor: Emisor?
+    private let codificador = CodificadorVideo()
+
+    override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
+        // 1) Pedir la configuración a la app (si está abierta). 2) Si no, usar la copia guardada.
+        let config: Emparejamiento
+        if let deApp = ClienteConfigLocal.obtener() {
+            AlmacenEmparejamiento.guardar(deApp)
+            config = deApp
+        } else if let guardada = AlmacenEmparejamiento.cargar() {
+            config = guardada
+        } else {
+            let error = NSError(domain: "dev.espejo", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "Abre Espejo, escanea el QR del PC y empieza la transmisión desde la app.",
+            ])
+            finishBroadcastWithError(error)
+            return
+        }
+
+        codificador.ajustes = config.ajustes
+        let emisor = Emisor(emparejamiento: config, nombreDispositivo: UIDevice.current.name)
+        emisor.alPedirClave = { [weak self] in self?.codificador.pedirClave() }
+        codificador.alSalir = { [weak emisor] datos, esClave, orientacion, pts in
+            emisor?.enviarCuadro(datos, esClave: esClave, orientacion: orientacion, pts: pts)
+        }
+        emisor.iniciar()
+        self.emisor = emisor
+    }
+
+    override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
+        guard sampleBufferType == .video,
+              let imagen = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        var orientacion: UInt8 = 1
+        if let o = CMGetAttachment(sampleBuffer, key: RPVideoSampleOrientationKey as CFString, attachmentModeOut: nil) as? NSNumber {
+            orientacion = o.uint8Value
+        }
+        codificador.codificar(imagen, orientacion: orientacion)
+    }
+
+    override func broadcastFinished() {
+        emisor?.detener()
+        codificador.detener()
+        emisor = nil
+    }
+}

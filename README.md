@@ -1,0 +1,41 @@
+# Espejo
+
+Envía la pantalla del iPhone al PC por la red local, con poca latencia, para usarla en streams (OBS).
+Sin capturadora, sin Mac y sin depender de apps de terceros.
+
+```
+iPhone (ReplayKit → H.264 por hardware → AES-GCM → UDP)  ──Wi-Fi──►  PC (UDP → FFmpeg → ventana → OBS)
+```
+
+## Partes
+
+| Carpeta | Qué es |
+|---|---|
+| `ios/App` | App SwiftUI: escanea el QR, prueba la conexión, ajustes de calidad y botón "Transmitir". |
+| `ios/Transmision` | Extensión de transmisión (ReplayKit): captura **toda** la pantalla, la codifica y la envía. |
+| `ios/Packages/EspejoKit` | Núcleo compartido: protocolo, cifrado, codificador VideoToolbox, emisor UDP. |
+| `pc/Espejo.Receptor` | Receptor para Windows (.NET 8, WPF + FFmpeg): muestra el QR y la imagen. |
+| `docs/protocolo.md` | Formato de los paquetes. |
+
+## Compilar
+
+- **iPhone**: GitHub Actions (`.github/workflows/ios.yml`) genera `Espejo.ipa` sin firmar → instalar con **Sideloadly**.
+  La app tiene 2 identificadores (app + extensión). Con un Apple ID gratuito hay que volver a firmar cada 7 días.
+- **PC**: GitHub Actions (`pc.yml`) genera la carpeta `Espejo-PC` (autocontenida, no hace falta instalar .NET).
+  En local: `pc/tools/descargar-ffmpeg.ps1` y luego `dotnet run --project pc/Espejo.Receptor`.
+
+## Uso
+
+1. Abre `Espejo.exe` en el PC. La primera vez, Windows pregunta por el Firewall: permite **redes privadas**.
+2. En el iPhone abre Espejo → **Escanear QR del PC** → acepta el permiso de **red local**.
+3. Pulsa **Transmitir pantalla** → *Iniciar transmisión*.
+4. En OBS: fuente **Captura de ventana** → `[Espejo.exe]: Espejo — …`.
+
+Teclas del receptor: `F11`/doble clic pantalla completa · `H` ocultar estado · `R` girar · `G` fondo verde · `N` nueva clave.
+
+## Fases
+
+- [x] v0.1 — vídeo H.264, emparejamiento por QR, cifrado, medición de latencia.
+- [ ] v0.2 — audio (app + micrófono), descubrimiento por Bonjour + PIN, reconexión más fina.
+- [ ] v0.3 — HEVC, decodificación por GPU (D3D11VA), ajustes en vivo desde la app.
+- [ ] Extra — modo cable USB.

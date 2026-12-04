@@ -1,0 +1,79 @@
+# Definición del proyecto Xcode para XcodeGen.
+# El .xcodeproj no se guarda en git: GitHub Actions lo genera desde aquí.
+name: Espejo
+options:
+  bundleIdPrefix: dev.espejo
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  EspejoKit:
+    path: Packages/EspejoKit
+
+targets:
+  Espejo:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    info:
+      path: Config/App-Info.plist
+      properties:
+        CFBundleDisplayName: Espejo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSCameraUsageDescription: La cámara se usa para escanear el código QR que muestra el receptor en tu PC.
+        NSLocalNetworkUsageDescription: Espejo envía la pantalla del iPhone a tu PC por la red local.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.espejo.app
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+    dependencies:
+      - package: EspejoKit
+        product: EspejoKit
+      - target: EspejoTransmision
+        embed: true
+
+  EspejoTransmision:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Transmision
+    info:
+      path: Config/Transmision-Info.plist
+      properties:
+        CFBundleDisplayName: Espejo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSLocalNetworkUsageDescription: Espejo envía la pantalla del iPhone a tu PC por la red local.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ManejadorTransmision
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.espejo.app.transmision
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+    dependencies:
+      - package: EspejoKit
+        product: EspejoKit
+
+schemes:
+  Espejo:
+    build:
+      targets:
+        Espejo: all
+        EspejoTransmision: all

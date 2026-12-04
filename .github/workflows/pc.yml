@@ -1,0 +1,37 @@
+name: Compilar receptor PC
+
+on:
+  push:
+    branches: [main]
+    paths: ['pc/**', '.github/workflows/pc.yml']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Descargar FFmpeg (LGPL)
+        shell: pwsh
+        run: ./pc/tools/descargar-ffmpeg.ps1
+
+      - name: Pruebas del protocolo
+        run: dotnet test pc/Espejo.Pruebas -c Release
+
+      - name: Publicar (autocontenido, no necesita instalar .NET)
+        run: dotnet publish pc/Espejo.Receptor -c Release -r win-x64 --self-contained true -o publicado
+
+      - name: Subir
+        uses: actions/upload-artifact@v4
+        with:
+          name: Espejo-PC
+          path: publicado
+          retention-days: 14

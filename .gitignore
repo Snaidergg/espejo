@@ -1,0 +1,16 @@
+# iOS
+ios/*.xcodeproj/
+ios/build/
+ios/Payload/
+*.ipa
+.build/
+.swiftpm/
+DerivedData/
+
+# PC
+bin/
+obj/
+pc/Espejo.Receptor/ffmpeg/
+publicado/
+*.user
+.vs/
