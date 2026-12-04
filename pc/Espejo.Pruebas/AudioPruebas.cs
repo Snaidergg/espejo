@@ -47,4 +47,30 @@ public class AudioPruebas
         Assert.True(j.MsEnBuffer <= 120.01, $"{j.MsEnBuffer} ms");
         Assert.True(j.Descartadas > 0);
     }
+    [Fact]
+    public void SiSobraAudioLoGastaHastaElPiso()
+    {
+        var j = new BufferJitter(objetivoMs: 30, pisoMs: 15);
+        j.Agregar(Paquete(1000, 100)); // ráfaga: 100 ms de golpe
+        var salida = new float[48 * 2 * 5];
+        for (int i = 0; i < 1200; i++) // 6 s al ritmo real: 5 ms entran, 5 ms salen
+        {
+            j.Agregar(Paquete(1000));
+            j.Read(salida, 0, salida.Length);
+        }
+        Assert.InRange(j.MsEnBuffer, 10, 30);
+        Assert.Equal(0, j.Cortes);
+        Assert.All(salida, m => Assert.Equal(1000 / 32768f, m, 5)); // sin chasquidos: la señal no cambia
+    }
+
+    [Fact]
+    public void TrasUnCorteSubeElColchon()
+    {
+        var j = new BufferJitter(objetivoMs: 30, pisoMs: 15);
+        j.Agregar(Paquete(1000, 30));
+        var salida = new float[48 * 2 * 40];
+        j.Read(salida, 0, salida.Length);
+        Assert.Equal(1, j.Cortes);
+        Assert.Equal(25, j.PisoMs);
+    }
 }

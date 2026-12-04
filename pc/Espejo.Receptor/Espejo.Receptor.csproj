@@ -9,7 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Espejo</AssemblyName>
     <RootNamespace>Espejo.Receptor</RootNamespace>
-    <Version>0.3.0</Version>
+    <Version>0.3.1</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <StartupObject>Espejo.Receptor.Programa</StartupObject>

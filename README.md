@@ -41,5 +41,6 @@ Teclas del receptor: `F11`/doble clic pantalla completa · `H` ocultar estado ·
 - [x] v0.1.1–0.1.2 — control de tasa según la Wi-Fi, giro correcto, Wi-Fi despierta con pantalla quieta.
 - [x] v0.2 — modo cable USB (usbmuxd), con vuelta automática a Wi-Fi.
 - [x] v0.3 — audio de las apps y micrófono (PCM 48 kHz, búfer contra saltos de red).
+- [x] v0.3.1 — audio a la par del vídeo: el búfer gasta lo que sobra (2 % más rápido) y solo crece si la red da saltos.
 - [ ] Descubrimiento por Bonjour + PIN.
 - [ ] v0.4 — HEVC, decodificación por GPU (D3D11VA), ajustes en vivo desde la app.

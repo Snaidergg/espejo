@@ -5,30 +5,42 @@ using NAudio.Wave.SampleProviders;
 namespace Espejo.Receptor;
 
 /// Búfer contra los saltos de la red para una fuente de audio (PCM s16le, 48 kHz, estéreo).
-/// - Arranca a sonar cuando acumula `objetivo` ms (por defecto 40 ms).
-/// - Si se vacía, vuelve a acumular antes de seguir (un corte limpio en vez de chasquidos).
-/// - Si acumula más de `maximo` ms (el reloj del iPhone va un poco más rápido o llegó una ráfaga),
-///   descarta lo más viejo para que la latencia no crezca.
+/// - Arranca a sonar cuando acumula `objetivo` ms.
+/// - Si se vacía, vuelve a acumular antes de seguir (un corte limpio en vez de chasquidos) y sube el
+///   colchón mínimo (`piso`) 10 ms, para que en una Wi-Fi con saltos no se corte una y otra vez.
+/// - Si durante medio segundo nunca baja de `piso` + 5 ms, sobra audio: lo reproduce un 2 % más rápido
+///   (interpolando, sin chasquidos) hasta volver al piso. Así el audio no se queda atrasado del vídeo.
+/// - Si acumula más de `maximo` ms de golpe, descarta lo más viejo.
 public sealed class BufferJitter : ISampleProvider
 {
     public const int Frecuencia = 48_000;
     public const int Canales = 2;
+    private const int MuestrasPorMs = Frecuencia * Canales / 1000;
+    private const double PasoRapido = 1.02;
+    private const int CuadrosVentana = Frecuencia / 2; // decide cada 0,5 s
 
     private readonly float[] _anillo = new float[Frecuencia * Canales]; // 1 s
     private readonly object _l = new();
-    private readonly int _objetivo, _maximo;
+    private readonly int _maximo;
+    private int _objetivo, _piso;
     private int _lectura, _cuenta;
     private bool _llenando = true;
+    private bool _acelerando;
+    private double _frac;
+    private int _minVentana = int.MaxValue, _cuadrosVentana;
 
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(Frecuencia, Canales);
     public int Cortes { get; private set; }
     public int Descartadas { get; private set; }
-    public double MsEnBuffer { get { lock (_l) return _cuenta * 1000.0 / (Frecuencia * Canales); } }
+    public double MsEnBuffer { get { lock (_l) return (double)_cuenta / MuestrasPorMs; } }
+    public double PisoMs { get { lock (_l) return (double)_piso / MuestrasPorMs; } }
+    public bool Acelerando { get { lock (_l) return _acelerando; } }
 
-    public BufferJitter(int objetivoMs = 40, int maximoMs = 120)
+    public BufferJitter(int objetivoMs = 30, int maximoMs = 120, int pisoMs = 15)
     {
-        _objetivo = objetivoMs * Frecuencia * Canales / 1000;
-        _maximo = maximoMs * Frecuencia * Canales / 1000;
+        _objetivo = objetivoMs * MuestrasPorMs;
+        _maximo = maximoMs * MuestrasPorMs;
+        _piso = pisoMs * MuestrasPorMs;
     }
 
     public void Agregar(ReadOnlySpan<byte> pcm16)
@@ -61,20 +73,56 @@ public sealed class BufferJitter : ISampleProvider
         lock (_l)
         {
             if (_llenando && _cuenta >= _objetivo) _llenando = false;
-            int dar = _llenando ? 0 : Math.Min(count, _cuenta);
-            for (int i = 0; i < dar; i++)
+            int pedidos = count / Canales, hechos = 0;
+            if (!_llenando)
             {
-                buffer[offset + i] = _anillo[_lectura];
-                _lectura = (_lectura + 1) % _anillo.Length;
+                _minVentana = Math.Min(_minVentana, _cuenta);
+                double paso = _acelerando ? PasoRapido : 1.0;
+                while (hechos < pedidos)
+                {
+                    int disponibles = _cuenta / Canales;
+                    if (disponibles < 1) break;
+                    int i0 = _lectura;
+                    int i1 = disponibles > 1 ? (_lectura + Canales) % _anillo.Length : i0;
+                    float t = (float)_frac;
+                    int o = offset + hechos * Canales;
+                    for (int c = 0; c < Canales; c++)
+                        buffer[o + c] = _anillo[i0 + c] + (_anillo[i1 + c] - _anillo[i0 + c]) * t;
+                    hechos++;
+                    _frac += paso;
+                    int avanzar = Math.Min((int)_frac, disponibles);
+                    _frac -= (int)_frac;
+                    _lectura = (_lectura + avanzar * Canales) % _anillo.Length;
+                    _cuenta -= avanzar * Canales;
+                }
+                _cuadrosVentana += hechos;
+                if (_cuadrosVentana >= CuadrosVentana) DecidirVelocidad();
             }
-            _cuenta -= dar;
-            if (dar < count)
+            if (hechos < pedidos)
             {
-                Array.Clear(buffer, offset + dar, count - dar);
-                if (!_llenando) { _llenando = true; Cortes++; }
+                Array.Clear(buffer, offset + hechos * Canales, count - hechos * Canales);
+                if (!_llenando)
+                {
+                    _llenando = true;
+                    Cortes++;
+                    _acelerando = false;
+                    _frac = 0;
+                    // La red da saltos: más colchón (máx. 60 ms).
+                    _piso = Math.Min(_piso + 10 * MuestrasPorMs, 60 * MuestrasPorMs);
+                    _objetivo = Math.Max(_objetivo, _piso + 15 * MuestrasPorMs);
+                }
             }
         }
         return count; // siempre devuelve el pedido completo: silencio si falta audio
+    }
+
+    private void DecidirVelocidad()
+    {
+        bool sobra = _minVentana > _piso + 5 * MuestrasPorMs;
+        if (_acelerando && !sobra) _frac = 0;
+        _acelerando = sobra;
+        _minVentana = int.MaxValue;
+        _cuadrosVentana = 0;
     }
 }
 
@@ -97,7 +145,7 @@ public sealed class SalidaAudio : IDisposable
         };
         try
         {
-            _salida = new WasapiOut(AudioClientShareMode.Shared, true, 20);
+            _salida = new WasapiOut(AudioClientShareMode.Shared, true, 15);
             _salida.Init(_mezcla);
             _salida.Play();
         }
