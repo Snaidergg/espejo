@@ -1,6 +1,11 @@
 # Protocolo de Espejo (v1)
 
-Todo viaja por **UDP** en la red local. Puerto por defecto del PC: **47800**.
+Por **Wi-Fi** todo viaja por **UDP** en la red local (puerto del PC: **47800**).
+Por **cable USB** los mismos paquetes viajan por **TCP**: la extensión del iPhone escucha en el
+puerto **47802** y el receptor abre un túnel hasta él con el servicio de Apple `usbmuxd`
+(127.0.0.1:27015 en Windows, viene con iTunes). En TCP cada paquete va precedido de su longitud (u32).
+Si llega un `hola` por el cable con la misma sesión, ambos lados cambian a USB sin reiniciar;
+si se desconecta el cable, el iPhone vuelve a enviar `hola` por Wi-Fi.
 Todos los enteros van en **big-endian**.
 
 ## Emparejamiento (QR)

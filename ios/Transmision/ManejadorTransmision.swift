@@ -26,7 +26,7 @@ final class ManejadorTransmision: RPBroadcastSampleHandler {
         }
 
         codificador.ajustes = config.ajustes
-        let emisor = Emisor(emparejamiento: config, nombreDispositivo: UIDevice.current.name)
+        let emisor = Emisor(emparejamiento: config, nombreDispositivo: UIDevice.current.name, usarUSB: true)
         emisor.alPedirClave = { [weak self] in self?.codificador.pedirClave() }
         // Control de tasa: el PC reporta el RTT y el iPhone ajusta el bitrate en vivo.
         let maximo = config.ajustes.bitrateMbps * 1_000_000

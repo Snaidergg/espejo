@@ -153,7 +153,8 @@ struct VistaPrincipal: View {
     private var ayuda: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Consejos").font(.headline)
-            Text("• Usa la Wi-Fi de 5 GHz y, si puedes, conecta el PC al router por cable.")
+            Text("• Lo más rápido: conecta el iPhone al PC con el cable. El receptor lo detecta solo y la imagen pasa por USB; si lo desconectas, sigue por Wi-Fi.")
+            Text("• Por Wi-Fi, usa la red de 5 GHz y, si puedes, conecta el PC al router por cable.")
             Text("• También puedes empezar desde el Centro de Control: mantén pulsado el botón de grabar y elige Espejo.")
             Text("• Activa \"No molestar\" para que las notificaciones no salgan en el stream.")
         }

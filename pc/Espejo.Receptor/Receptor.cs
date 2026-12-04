@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -12,19 +13,79 @@ public static class Reloj
     public static ulong AhoraMicros => (ulong)(Stopwatch.GetTimestamp() / _ticksPorMicro);
 }
 
-/// Recibe paquetes UDP del iPhone, rearma los cuadros, los decodifica y los deja en el buzón.
+/// Por dónde le llegan y se le envían los paquetes al iPhone.
+public abstract class Enlace
+{
+    public abstract string Nombre { get; }
+    public abstract void Enviar(byte[] paquete);
+}
+
+public sealed class EnlaceUdp : Enlace
+{
+    private readonly UdpClient _udp;
+    private readonly IPEndPoint _destino;
+    public EnlaceUdp(UdpClient udp, IPEndPoint destino) { _udp = udp; _destino = destino; }
+    public override string Nombre => "Wi-Fi";
+    public override void Enviar(byte[] p)
+    {
+        try { _udp.Send(p, p.Length, _destino); } catch (SocketException) { }
+    }
+}
+
+/// Túnel TCP por el cable (usbmuxd). Cada paquete va precedido de su longitud (u32 big-endian).
+public sealed class EnlaceUsb : Enlace
+{
+    private readonly TcpClient _tcp;
+    private readonly NetworkStream _flujo;
+    public volatile bool Cerrado;
+    public EnlaceUsb(TcpClient tcp) { _tcp = tcp; _tcp.SendTimeout = 2000; _flujo = tcp.GetStream(); }
+    public override string Nombre => "USB";
+
+    public override void Enviar(byte[] p)
+    {
+        if (Cerrado) return;
+        Span<byte> largo = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(largo, (uint)p.Length);
+        try { _flujo.Write(largo); _flujo.Write(p); }
+        catch (Exception) { Cerrar(); }
+    }
+
+    /// Lee el siguiente paquete; null si el túnel se cerró.
+    public byte[]? Leer()
+    {
+        try
+        {
+            Span<byte> largo = stackalloc byte[4];
+            _flujo.ReadExactly(largo);
+            int n = (int)BinaryPrimitives.ReadUInt32BigEndian(largo);
+            if (n <= 0 || n > 1 << 20) { Cerrar(); return null; }
+            var p = new byte[n];
+            _flujo.ReadExactly(p);
+            return p;
+        }
+        catch (Exception) { Cerrar(); return null; }
+    }
+
+    public void Cerrar() { Cerrado = true; try { _tcp.Dispose(); } catch { } }
+}
+
+/// Recibe paquetes del iPhone (por Wi-Fi/UDP o por cable USB), rearma los cuadros,
+/// los decodifica y los deja en el buzón.
 public sealed class Receptor : IDisposable
 {
     private readonly UdpClient _udp;
     private readonly CanalCifrado _canal;
     private readonly Thread _hilo;
+    private readonly Thread _hiloUsb;
+    private EnlaceUsb? _usb;
+    public const ushort PuertoUsb = 47802;
     private readonly Timer _temporizador;
     private readonly Ensamblador _ensamblador = new();
     private readonly Decodificador _decodificador = new();
     private readonly object _cerrojo = new();
     private volatile bool _vivo = true;
 
-    private IPEndPoint? _remoto;
+    private Enlace? _enlace;
     private uint _sesion;
     private ulong _ultimaRecepcion;
     private ulong _ultimoPedidoClave;
@@ -49,6 +110,8 @@ public sealed class Receptor : IDisposable
     public double Mbps { get; private set; }
     public double CuadrosPorSegundo { get; private set; }
     public int CuadrosPerdidos => _ensamblador.Perdidos;
+    /// "Wi-Fi" o "USB".
+    public string Transporte { get; private set; } = "";
 
     public event Action? CambioEstado;
 
@@ -64,6 +127,8 @@ public sealed class Receptor : IDisposable
 
         _hilo = new Thread(Bucle) { IsBackground = true, Name = "Espejo red", Priority = ThreadPriority.AboveNormal };
         _hilo.Start();
+        _hiloUsb = new Thread(BucleUsb) { IsBackground = true, Name = "Espejo USB", Priority = ThreadPriority.AboveNormal };
+        _hiloUsb.Start();
         _temporizador = new Timer(_ => Tic(), null, 100, 100);
     }
 
@@ -79,20 +144,60 @@ public sealed class Receptor : IDisposable
 
             var m = _canal.Abrir(datos);
             if (m is not { } msg) continue;
-            lock (_cerrojo) Procesar(msg, desde, datos.Length);
+            lock (_cerrojo) Procesar(msg, desde, null, datos.Length);
         }
     }
 
-    private void Procesar(MensajeAbierto m, IPEndPoint desde, int tam)
+    /// Cada segundo busca un iPhone por cable con la transmisión iniciada y abre el túnel.
+    private void BucleUsb()
+    {
+        while (_vivo)
+        {
+            EnlaceUsb? enlace = null;
+            try
+            {
+                foreach (var id in UsbMux.DispositivosUsb())
+                {
+                    var tcp = UsbMux.Conectar(id, PuertoUsb);
+                    if (tcp != null) { enlace = new EnlaceUsb(tcp); break; }
+                }
+            }
+            catch (Exception) { }
+
+            if (enlace == null)
+            {
+                for (int i = 0; i < 10 && _vivo; i++) Thread.Sleep(100);
+                continue;
+            }
+
+            lock (_cerrojo) _usb = enlace;
+            // El iPhone envía "hola" en cuanto se abre el túnel; desde ahí, igual que por UDP.
+            while (_vivo && enlace.Leer() is { } datos)
+            {
+                var m = _canal.Abrir(datos);
+                if (m is not { } msg) continue;
+                lock (_cerrojo) Procesar(msg, null, enlace, datos.Length);
+            }
+            lock (_cerrojo)
+            {
+                _usb = null;
+                if (_enlace == enlace) { _enlace = null; Transporte = ""; }
+            }
+        }
+    }
+
+    private void Procesar(MensajeAbierto m, IPEndPoint? desdeUdp, EnlaceUsb? usb, int tam)
     {
         if (m.Tipo == TipoMensaje.Hola)
         {
             var l = new LectorBytes(m.Cuerpo);
             string nombre = l.Texto();
-            bool nueva = m.Sesion != _sesion || _remoto == null || !_remoto.Equals(desde) || Estado != EstadoConexion.Conectado;
+            // Misma sesión por otro camino (p. ej. se conectó el cable): se cambia de enlace sin reiniciar.
+            bool nueva = m.Sesion != _sesion || Estado != EstadoConexion.Conectado;
+            _enlace = usb != null ? usb : new EnlaceUdp(_udp, new IPEndPoint(desdeUdp!.Address, desdeUdp.Port));
+            Transporte = _enlace.Nombre;
             if (nueva)
             {
-                _remoto = new IPEndPoint(desde.Address, desde.Port);
                 _sesion = m.Sesion;
                 NombreDispositivo = nombre;
                 _ensamblador.Reiniciar();
@@ -108,7 +213,7 @@ public sealed class Receptor : IDisposable
         }
 
         // El resto de mensajes solo de la sesión activa.
-        if (m.Sesion != _sesion || _remoto == null || !_remoto.Address.Equals(desde.Address)) return;
+        if (m.Sesion != _sesion || _enlace == null) return;
         _ultimaRecepcion = Reloj.AhoraMicros;
 
         switch (m.Tipo)
@@ -186,14 +291,14 @@ public sealed class Receptor : IDisposable
 
     private void Enviar(TipoMensaje tipo, ReadOnlySpan<byte> cuerpo)
     {
-        if (_remoto == null) return;
-        var p = _canal.Sellar(tipo, _sesion, cuerpo);
-        try { _udp.Send(p, p.Length, _remoto); } catch (SocketException) { }
+        if (_enlace == null) return;
+        _enlace.Enviar(_canal.Sellar(tipo, _sesion, cuerpo));
     }
 
     private void Desconectar()
     {
-        _remoto = null;
+        _enlace = null;
+        Transporte = "";
         _sesion = 0;
         if (Estado != EstadoConexion.Esperando) { Estado = EstadoConexion.Esperando; CambioEstado?.Invoke(); }
     }
@@ -237,7 +342,8 @@ public sealed class Receptor : IDisposable
         _vivo = false;
         lock (_cerrojo)
         {
-            if (_remoto != null) Enviar(TipoMensaje.Adios, ReadOnlySpan<byte>.Empty);
+            if (_enlace != null) Enviar(TipoMensaje.Adios, ReadOnlySpan<byte>.Empty);
+            _usb?.Cerrar();
         }
         _temporizador.Dispose();
         _udp.Dispose();

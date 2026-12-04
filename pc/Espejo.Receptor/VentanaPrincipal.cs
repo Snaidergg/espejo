@@ -138,6 +138,7 @@ public sealed class VentanaPrincipal : Window
         string lista = ips.Count > 0 ? string.Join("  ·  ", ips) : "(sin red)";
         _textoQR.Text =
             "Abre Espejo en el iPhone y escanea este código.\n" +
+            "Con el cable USB conectado, la imagen va por el cable (más rápido y estable).\n" +
             $"{Environment.MachineName}  —  {lista}  —  UDP {_config.Puerto}\n\n" +
             "Si no conecta: misma Wi-Fi, red de Windows en \"Privada\" y permitir Espejo en el Firewall.\n\n" +
             "F11 / doble clic: pantalla completa   ·   H: ocultar estado   ·   R: girar   ·   G: fondo verde   ·   N: nueva clave";
@@ -183,7 +184,7 @@ public sealed class VentanaPrincipal : Window
             {
                 string res = _bitmap != null ? $"{_bitmap.PixelWidth}×{_bitmap.PixelHeight}" : "—";
                 string lat = double.IsNaN(_latenciaMs) ? "—" : $"{_latenciaMs:0} ms";
-                _estado.Text = $"{r.NombreDispositivo}  {res}  {r.CuadrosPorSegundo:0} fps  {r.Mbps:0.0} Mbps  " +
+                _estado.Text = $"{r.NombreDispositivo} ({r.Transporte})  {res}  {r.CuadrosPorSegundo:0} fps  {r.Mbps:0.0} Mbps  " +
                                $"latencia ≈ {lat}  red {r.RttMs:0} ms  perdidos {r.CuadrosPerdidos}";
             }
             else

@@ -4,7 +4,7 @@ Envía la pantalla del iPhone al PC por la red local, con poca latencia, para us
 Sin capturadora, sin Mac y sin depender de apps de terceros.
 
 ```
-iPhone (ReplayKit → H.264 por hardware → AES-GCM → UDP)  ──Wi-Fi──►  PC (UDP → FFmpeg → ventana → OBS)
+iPhone (ReplayKit → H.264 por hardware → AES-GCM) ──Wi-Fi (UDP) o cable USB (TCP)──► PC (FFmpeg → ventana → OBS)
 ```
 
 ## Partes
@@ -29,6 +29,7 @@ iPhone (ReplayKit → H.264 por hardware → AES-GCM → UDP)  ──Wi-Fi──
 1. Abre `Espejo.exe` en el PC. La primera vez, Windows pregunta por el Firewall: permite **redes privadas**.
 2. En el iPhone abre Espejo → **Escanear QR del PC** → acepta el permiso de **red local**.
 3. Pulsa **Transmitir pantalla** → *Iniciar transmisión*.
+   Con el iPhone conectado al PC por cable, la imagen pasa por USB automáticamente (la barra del receptor dice "USB").
 4. En OBS: fuente **Captura de ventana** → `[Espejo.exe]: Espejo — …`.
 
 Teclas del receptor: `F11`/doble clic pantalla completa · `H` ocultar estado · `R` girar · `G` fondo verde · `N` nueva clave.
@@ -36,6 +37,7 @@ Teclas del receptor: `F11`/doble clic pantalla completa · `H` ocultar estado ·
 ## Fases
 
 - [x] v0.1 — vídeo H.264, emparejamiento por QR, cifrado, medición de latencia.
-- [ ] v0.2 — audio (app + micrófono), descubrimiento por Bonjour + PIN, reconexión más fina.
-- [ ] v0.3 — HEVC, decodificación por GPU (D3D11VA), ajustes en vivo desde la app.
-- [ ] Extra — modo cable USB.
+- [x] v0.1.1–0.1.2 — control de tasa según la Wi-Fi, giro correcto, Wi-Fi despierta con pantalla quieta.
+- [x] v0.2 — modo cable USB (usbmuxd), con vuelta automática a Wi-Fi.
+- [ ] v0.3 — audio (app + micrófono), descubrimiento por Bonjour + PIN.
+- [ ] v0.4 — HEVC, decodificación por GPU (D3D11VA), ajustes en vivo desde la app.
