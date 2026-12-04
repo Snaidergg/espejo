@@ -17,6 +17,7 @@ public enum TipoMensaje : byte
     Ping = 6,
     Pong = 7,
     Adios = 8,
+    Reporte = 9,
 }
 
 public static class Protocolo
@@ -101,6 +102,7 @@ public sealed class EscritorBytes
 {
     private readonly MemoryStream _m = new();
     public EscritorBytes U8(byte v) { _m.WriteByte(v); return this; }
+    public EscritorBytes U32(uint v) { Span<byte> b = stackalloc byte[4]; BinaryPrimitives.WriteUInt32BigEndian(b, v); _m.Write(b); return this; }
     public EscritorBytes U64(ulong v) { Span<byte> b = stackalloc byte[8]; BinaryPrimitives.WriteUInt64BigEndian(b, v); _m.Write(b); return this; }
     public EscritorBytes Texto(string s)
     {

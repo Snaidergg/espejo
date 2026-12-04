@@ -30,7 +30,7 @@ public sealed class Receptor : IDisposable
     private ulong _ultimoPedidoClave;
     private ulong _ultimoPing;
 
-    // Sincronización de relojes (muestra con el menor RTT de las últimas 20).
+    // Sincronización de relojes (muestra con el menor RTT de las últimas 60 = 30 s).
     private readonly Queue<(ulong rtt, long desfase)> _muestras = new();
 
     // Estadísticas
@@ -130,11 +130,18 @@ public sealed class Receptor : IDisposable
                 ulong rtt = ahora - tPC;
                 long desfase = (long)tTel - (long)(tPC + rtt / 2);
                 _muestras.Enqueue((rtt, desfase));
-                while (_muestras.Count > 20) _muestras.Dequeue();
+                while (_muestras.Count > 60) _muestras.Dequeue();
                 var mejor = _muestras.MinBy(x => x.rtt);
                 RttMs = rtt / 1000.0;
                 Desfase = mejor.desfase;
                 HayDesfase = true;
+                // Reporte para el control de tasa del iPhone: si el RTT sube sobre el mínimo,
+                // es que la cola de subida de la Wi-Fi está creciendo.
+                Enviar(TipoMensaje.Reporte, new EscritorBytes()
+                    .U32((uint)Math.Min(rtt, uint.MaxValue))
+                    .U32((uint)Math.Min(mejor.rtt, uint.MaxValue))
+                    .U32((uint)_ensamblador.Perdidos)
+                    .Bytes());
                 break;
             }
             case TipoMensaje.Adios:
@@ -164,7 +171,7 @@ public sealed class Receptor : IDisposable
     private void PedirClave()
     {
         ulong ahora = Reloj.AhoraMicros;
-        if (ahora - _ultimoPedidoClave < 300_000) return;
+        if (ahora - _ultimoPedidoClave < 500_000) return;
         _ultimoPedidoClave = ahora;
         Enviar(TipoMensaje.PedirClave, ReadOnlySpan<byte>.Empty);
     }

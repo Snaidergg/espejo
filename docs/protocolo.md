@@ -47,13 +47,14 @@ espejo://v1?h=192.168.1.20,10.0.0.5&p=47800&k=<clave base64url, 32 bytes>&n=<nom
 | 6 | `ping`        | PC→iPhone | tPC u64 (µs, reloj del PC) |
 | 7 | `pong`        | iPhone→PC | tPC u64 (eco), tTeléfono u64 (µs) |
 | 8 | `adios`       | ambos     | vacío |
+| 9 | `reporte`     | PC→iPhone | rtt u32 (µs), rttMínimo u32 (µs, últimos 30 s), perdidos u32 (acumulado) |
 
 ### Vídeo
 
 - H.264 en formato **Annex-B** (códigos de inicio `00 00 00 01`). Los cuadros clave llevan SPS y PPS delante.
 - Cada cuadro se parte en fragmentos de hasta 1150 bytes de datos (el paquete entero cabe en 1 MTU).
 - `orientación` es el valor de `CGImagePropertyOrientation` que entrega ReplayKit
-  (1 = normal, 3 = 180°, 6 = girar 90° a la derecha para verlo bien, 8 = girar 90° a la izquierda).
+  (1 = normal, 3 = 180°, 6 = el receptor gira 270°, 8 = el receptor gira 90°; comprobado con iPhone real).
 - Si el PC pierde un fragmento, descarta ese cuadro y todos los siguientes hasta recibir un cuadro clave,
   que pide con `pedirClave` (como mucho cada 300 ms).
 
@@ -63,4 +64,7 @@ espejo://v1?h=192.168.1.20,10.0.0.5&p=47800&k=<clave base64url, 32 bytes>&n=<nom
 2. El PC responde `bienvenida` y `pedirClave`. El iPhone se queda con esa IP.
 3. El PC envía `ping` cada 500 ms; el iPhone contesta `pong`. Con eso el PC calcula el RTT y la
    diferencia de relojes para estimar la latencia de extremo a extremo.
-4. Si el iPhone no recibe nada en 3 s, vuelve al paso 1. Si el PC no recibe nada en 3 s, vuelve a mostrar el QR.
+4. Tras cada `pong` el PC envía `reporte`. El iPhone baja el bitrate (×0,7) si el RTT supera el mínimo en más de 40 ms
+   o hay pérdidas nuevas, deja de codificar si lo supera en más de 120 ms, y lo sube (×1,08) si la red va bien.
+   Como mucho fuerza un cuadro clave por segundo.
+5. Si el iPhone no recibe nada en 3 s, vuelve al paso 1. Si el PC no recibe nada en 3 s, vuelve a mostrar el QR.

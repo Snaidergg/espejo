@@ -12,6 +12,8 @@ public final class Emisor {
 
     public var alCambiarEstado: ((Estado) -> Void)?
     public var alPedirClave: (() -> Void)?
+    /// Se llama (en la cola del emisor) cuando el control de tasa cambia el bitrate.
+    public var alCambiarBitrate: ((Int) -> Void)?
 
     public private(set) var estado: Estado = .detenido {
         didSet { if estado != oldValue { alCambiarEstado?(estado) } }
@@ -26,6 +28,12 @@ public final class Emisor {
     private var temporizador: DispatchSourceTimer?
     private var ultimaRecepcion: UInt64 = 0
     private var idCuadro: UInt32 = 0
+    private var control: ControlTasa?
+
+    // Leídos desde el hilo de ReplayKit: protegidos con cerrojo.
+    private let cerrojo = NSLock()
+    private var enVuelo = 0
+    private var drenando = false
 
     public init(emparejamiento: Emparejamiento, nombreDispositivo: String) {
         self.emparejamiento = emparejamiento
@@ -59,15 +67,36 @@ public final class Emisor {
         }
     }
 
+    /// Fija el bitrate máximo e inicial del control de tasa (al conocer la resolución).
+    public func configurarTasa(maximo: Int, inicial: Int) {
+        cola.async { [self] in
+            control = ControlTasa(maximo: maximo, inicial: inicial)
+        }
+    }
+
+    /// ¿Conviene codificar otro cuadro? No, si hay conexión pero la red va atrasada:
+    /// es mejor saltarse cuadros (antes de codificarlos) que acumular retraso.
+    public var puedeEnviar: Bool {
+        cerrojo.lock(); defer { cerrojo.unlock() }
+        return enVuelo < 3 && !drenando
+    }
+
     /// Envía un cuadro ya codificado. Se descarta si aún no hay conexión.
     public func enviarCuadro(_ datos: Data, esClave: Bool, orientacion: UInt8, pts: UInt64) {
         cola.async { [self] in
             guard let c = elegida else { return }
             idCuadro &+= 1
             let fragmentos = FragmentoVideo.partir(datos, idCuadro: idCuadro, esClave: esClave, orientacion: orientacion, pts: pts)
+            cerrojo.lock(); enVuelo += 1; cerrojo.unlock()
             c.batch {
-                for f in fragmentos {
-                    if let p = try? canal.sellar(.video, f.codificar()) {
+                for (i, f) in fragmentos.enumerated() {
+                    guard let p = try? canal.sellar(.video, f.codificar()) else { continue }
+                    if i == fragmentos.count - 1 {
+                        c.send(content: p, completion: .contentProcessed { [weak self] _ in
+                            guard let self else { return }
+                            self.cerrojo.lock(); self.enVuelo -= 1; self.cerrojo.unlock()
+                        })
+                    } else {
                         c.send(content: p, completion: .idempotent)
                     }
                 }
@@ -139,6 +168,7 @@ public final class Emisor {
                 let nombre = (try? l.texto()) ?? emparejamiento.nombrePC
                 elegida = c
                 cerrarCandidatas()
+                cerrojo.lock(); enVuelo = 0; drenando = false; cerrojo.unlock()
                 estado = .conectado(nombrePC: nombre, host: host)
             }
         case .pedirClave:
@@ -151,6 +181,14 @@ public final class Emisor {
             e.u64(tPC)
             e.u64(ahoraMicros())
             if let p = try? canal.sellar(.pong, e.datos) { c.send(content: p, completion: .idempotent) }
+        case .reporte:
+            guard c === elegida, let control else { return }
+            var l = LectorBytes(m.cuerpo)
+            guard let rtt = try? l.u32(), let rttMin = try? l.u32(), let perdidos = try? l.u32() else { return }
+            if control.reporte(rtt: rtt, rttMinimo: rttMin, perdidos: perdidos) {
+                alCambiarBitrate?(control.bitrate)
+            }
+            cerrojo.lock(); drenando = control.drenando; cerrojo.unlock()
         case .adios:
             if c === elegida {
                 elegida?.cancel()

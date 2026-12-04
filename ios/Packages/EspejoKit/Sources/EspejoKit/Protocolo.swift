@@ -23,6 +23,7 @@ public enum TipoMensaje: UInt8 {
     case ping = 6
     case pong = 7
     case adios = 8
+    case reporte = 9
 }
 
 public enum Direccion: UInt8 {

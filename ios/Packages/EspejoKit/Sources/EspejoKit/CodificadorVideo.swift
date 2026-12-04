@@ -11,6 +11,10 @@ public final class CodificadorVideo {
 
     public var alSalir: Salida?
     public var ajustes = AjustesVideo()
+    /// Si devuelve false el cuadro se salta antes de codificarlo (red congestionada).
+    public var puedeCodificar: (() -> Bool)?
+    /// Se llama al (re)crear el codificador con (ancho, alto, bitrate inicial).
+    public var alConfigurar: ((Int, Int, Int) -> Void)?
 
     private let cola = DispatchQueue(label: "espejo.codificador", qos: .userInteractive)
     private var sesion: VTCompressionSession?
@@ -24,6 +28,9 @@ public final class CodificadorVideo {
     private var ultimoBuffer: CVPixelBuffer?
     private var ultimaOrientacion: UInt8 = 1
     private var ultimoEnvio: UInt64 = 0
+    private var bitrate = 0
+    private var ultimaClaveForzada: UInt64 = 0
+    private var claveProgramada = false
 
     public init() {}
 
@@ -31,6 +38,7 @@ public final class CodificadorVideo {
     public func codificar(_ fuente: CVPixelBuffer, orientacion: UInt8) {
         let ahora = ahoraMicros()
         let intervalo = UInt64(1_000_000 / max(1, ajustes.fps))
+        if let puede = puedeCodificar, !puede() { return }
         cerrojo.lock()
         if pendientes >= 2 || (ultimoEnvio != 0 && ahora &- ultimoEnvio < intervalo * 8 / 10) {
             cerrojo.unlock()
@@ -51,11 +59,39 @@ public final class CodificadorVideo {
 
     /// Pide un cuadro clave. Si la pantalla está quieta (ReplayKit no manda cuadros),
     /// recodifica el último para que el PC pueda arrancar.
+    /// Como mucho un cuadro clave forzado por segundo: son grandes y, si la red ya va
+    /// congestionada, pedir uno tras otro empeora la cola.
     public func pedirClave() {
         cola.async { [self] in
-            forzarClave = true
-            if let b = ultimoBuffer, ahoraMicros() &- ultimoEnvio > 100_000 {
-                codificarInterno(b, orientacion: ultimaOrientacion, pts: ahoraMicros())
+            let ahora = ahoraMicros()
+            let espera = Int64(ultimaClaveForzada) + 1_000_000 - Int64(ahora)
+            if espera > 0 {
+                guard !claveProgramada else { return }
+                claveProgramada = true
+                cola.asyncAfter(deadline: .now() + .microseconds(Int(espera))) { [self] in
+                    claveProgramada = false
+                    aplicarPedidoClave()
+                }
+                return
+            }
+            aplicarPedidoClave()
+        }
+    }
+
+    private func aplicarPedidoClave() {
+        forzarClave = true
+        ultimaClaveForzada = ahoraMicros()
+        if let b = ultimoBuffer, ahoraMicros() &- ultimoEnvio > 100_000 {
+            codificarInterno(b, orientacion: ultimaOrientacion, pts: ahoraMicros())
+        }
+    }
+
+    /// Cambia el bitrate en vivo (lo decide el control de tasa).
+    public func cambiarBitrate(_ bps: Int) {
+        cola.async { [self] in
+            bitrate = bps
+            if let s = sesion {
+                VTSessionSetProperty(s, key: kVTCompressionPropertyKey_AverageBitRate, value: NSNumber(value: bps))
             }
         }
     }
@@ -135,7 +171,9 @@ public final class CodificadorVideo {
         VTSessionSetProperty(s, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
         VTSessionSetProperty(s, key: kVTCompressionPropertyKey_ProfileLevel, value: kVTProfileLevel_H264_ConstrainedHigh_AutoLevel)
         VTSessionSetProperty(s, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
-        VTSessionSetProperty(s, key: kVTCompressionPropertyKey_AverageBitRate, value: NSNumber(value: ajustes.bitrateMbps * 1_000_000))
+        let maximo = ajustes.bitrateMbps * 1_000_000
+        bitrate = ControlTasa.inicialSugerido(ancho: ancho, alto: alto, fps: fps, maximo: maximo)
+        VTSessionSetProperty(s, key: kVTCompressionPropertyKey_AverageBitRate, value: NSNumber(value: bitrate))
         VTSessionSetProperty(s, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: NSNumber(value: fps))
         VTSessionSetProperty(s, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: NSNumber(value: fps * 2))
         VTSessionSetProperty(s, key: kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, value: NSNumber(value: 2))
@@ -145,6 +183,7 @@ public final class CodificadorVideo {
         VTCompressionSessionPrepareToEncodeFrames(s)
         sesion = s
         forzarClave = true
+        alConfigurar?(ancho, alto, bitrate)
         return true
     }
 

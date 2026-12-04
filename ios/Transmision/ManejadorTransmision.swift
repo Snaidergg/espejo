@@ -28,6 +28,13 @@ final class ManejadorTransmision: RPBroadcastSampleHandler {
         codificador.ajustes = config.ajustes
         let emisor = Emisor(emparejamiento: config, nombreDispositivo: UIDevice.current.name)
         emisor.alPedirClave = { [weak self] in self?.codificador.pedirClave() }
+        // Control de tasa: el PC reporta el RTT y el iPhone ajusta el bitrate en vivo.
+        let maximo = config.ajustes.bitrateMbps * 1_000_000
+        emisor.alCambiarBitrate = { [weak self] bps in self?.codificador.cambiarBitrate(bps) }
+        codificador.alConfigurar = { [weak emisor] _, _, inicial in
+            emisor?.configurarTasa(maximo: maximo, inicial: inicial)
+        }
+        codificador.puedeCodificar = { [weak emisor] in emisor?.puedeEnviar ?? true }
         codificador.alSalir = { [weak emisor] datos, esClave, orientacion, pts in
             emisor?.enviarCuadro(datos, esClave: esClave, orientacion: orientacion, pts: pts)
         }

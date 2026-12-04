@@ -7,7 +7,7 @@ Lee la clave de %APPDATA%\\Espejo\\config.json (la misma que pone el QR).
 import argparse, base64, json, os, random, socket, struct, threading, time
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-T_HOLA, T_BIENVENIDA, T_VIDEO, T_PEDIR_CLAVE, T_PING, T_PONG, T_ADIOS = 1, 2, 3, 5, 6, 7, 8
+T_HOLA, T_BIENVENIDA, T_VIDEO, T_PEDIR_CLAVE, T_PING, T_PONG, T_ADIOS, T_REPORTE = 1, 2, 3, 5, 6, 7, 8, 9
 MAX_FRAG = 1150
 
 
@@ -86,6 +86,7 @@ def main():
     conectado = threading.Event()
     vivo = True
     pedidos = [0]
+    reportes = []
 
     def recibir():
         while vivo:
@@ -102,6 +103,9 @@ def main():
                 conectado.set()
             elif tipo == T_PING:
                 s.sendto(canal.sellar(T_PONG, cuerpo[:8] + struct.pack(">Q", micros())), destino)
+            elif tipo == T_REPORTE:
+                rtt, rtt_min, perdidos = struct.unpack(">III", cuerpo[:12])
+                reportes.append((rtt, rtt_min, perdidos))
             elif tipo == T_PEDIR_CLAVE:
                 pedidos[0] += 1
 
@@ -136,6 +140,8 @@ def main():
     s.sendto(canal.sellar(T_ADIOS), destino)
     vivo = False
     print(f"paquetes enviados {enviados}, descartados {descartados}, cuadros clave pedidos por el PC {pedidos[0]}")
+    if reportes:
+        print(f"reportes {len(reportes)}, último rtt {reportes[-1][0]/1000:.1f} ms, mínimo {reportes[-1][1]/1000:.1f} ms, perdidos {reportes[-1][2]}")
 
 
 if __name__ == "__main__":

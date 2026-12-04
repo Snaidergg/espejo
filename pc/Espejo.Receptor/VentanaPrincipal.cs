@@ -199,8 +199,9 @@ public sealed class VentanaPrincipal : Window
         int baseGrados = _orientacion switch
         {
             3 or 4 => 180,
-            5 or 6 => 90,
-            7 or 8 => 270,
+            // Comprobado con un iPhone real: en horizontal la imagen salía girada 180°.
+            5 or 6 => 270,
+            7 or 8 => 90,
             _ => 0,
         };
         _rotacion.Angle = (baseGrados + _giroManual) % 360;

@@ -137,13 +137,13 @@ struct VistaPrincipal: View {
             }
             .pickerStyle(.segmented)
             HStack {
-                Text("Bitrate")
+                Text("Bitrate máx.")
                 Slider(value: Binding(
                     get: { Double(a.bitrateMbps) },
                     set: { var n = a; n.bitrateMbps = Int($0); modelo.cambiarAjustes(n) }), in: 4...40, step: 2)
                 Text("\(a.bitrateMbps) Mbps").monospacedDigit().frame(width: 72, alignment: .trailing)
             }
-            Text("Los cambios se aplican en la siguiente transmisión.")
+            Text("El bitrate se ajusta solo según la Wi-Fi, sin pasar de este máximo. Los cambios se aplican en la siguiente transmisión.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding()
